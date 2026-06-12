@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Karaoke</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: #0f0f1a;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+			-webkit-tap-highlight-color: transparent;
+        }
+        .screen {
+            display: none;
+            width: 100%;
+            height: 100%;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .screen.active {
+            display: flex;
+        }
+        input, button {
+            padding: 12px 20px;
+            margin: 10px;
+            border-radius: 8px;
+            border: none;
+            font-size: 16px;
+        }
+        button {
+            background: #ff0055;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        button:hover {
+            background: #cc0044;
+            transform: scale(1.05);
+        }
+        .main-layout {
+            display: flex;
+            width: 95%;
+            height: 90%;
+            gap: 20px;
+            margin-top: 20px;
+        }
+        .left-panel {
+            width: 300px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .users-box {
+            background: #1a1a2e;
+            padding: 15px;
+            border-radius: 15px;
+            max-height: 150px;
+        }
+        .users-box h3 {
+            margin: 0 0 10px 0;
+            font-size: 14px;
+            color: #aaa;
+        }
+        #users-list {
+            max-height: 100px;
+            overflow-y: auto;
+        }
+        #users-list::-webkit-scrollbar {
+            width: 4px;
+        }
+        #users-list::-webkit-scrollbar-thumb {
+            background: #ff0055;
+            border-radius: 10px;
+        }
+        .user-item {
+            padding: 8px;
+            background: #262640;
+            margin-bottom: 5px;
+            border-radius: 5px;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .user-online {
+            width: 8px;
+            height: 8px;
+            background: #00ff00;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .filter-box {
+            background: #1a1a2e;
+            padding: 15px;
+            border-radius: 15px;
+        }
+        .filter-box h3 {
+            margin: 0 0 10px 0;
+            font-size: 14px;
+            color: #aaa;
+        }
+        .filter-btn {
+            padding: 8px 12px;
+            margin: 3px;
+            background: #262640;
+            border: none;
+            color: white;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+            transition: all 0.3s;
+        }
+        .filter-btn:hover {
+            background: #ff0055;
+        }
+        .filter-btn.active {
+            background: #ff0055;
+        }
+        .sidebar {
+            flex: 1;
+            background: #1a1a2e;
+            padding: 15px;
+            border-radius: 15px;
+            overflow-y: auto;
+        }
+        .sidebar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .sidebar::-webkit-scrollbar-thumb {
+            background: #ff0055;
+            border-radius: 10px;
+        }
+        .song-item {
+            padding: 10px;
+            background: #262640;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            transition: all 0.3s;
+        }
+        .song-item:hover {
+            background: #ff0055;
+            transform: translateX(5px);
+        }
+        .song-item img {
+            width: 60px;
+            height: 60px;
+            object-fit: cover;
+            border-radius: 6px;
+            flex-shrink: 0;
+        }
+        .song-item span {
+            font-size: 14px;
+            line-height: 1.3;
+        }
+        .stage {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+        }
+        #player-wrapper {
+            width: 70%;
+            aspect-ratio: 16/9;
+            border-radius: 15px;
+            overflow: hidden;
+            background: #000;
+            position: relative;
+        }
+        #player {
+            width: 100%;
+            height: 100%;
+        }
+        .video-error {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: #ff0055;
+            padding: 20px;
+            background: rgba(0,0,0,0.8);
+            border-radius: 10px;
+            display: none;
+        }
+        .video-error.show {
+            display: block;
+        }
+        #lyrics-box {
+            width: 80%;
+            height: 250px;
+            overflow-y: auto;
+            text-align: center;
+            padding: 20px;
+            background: transparent;
+            border-radius: 15px;
+        }
+        #lyrics-box::-webkit-scrollbar {
+            width: 8px;
+        }
+        #lyrics-box::-webkit-scrollbar-thumb {
+            background: #ff0055;
+            border-radius: 10px;
+        }
+        .lyric-line {
+            padding: 10px;
+            font-size: 18px;
+            color: #555;
+            transition: all 0.3s;
+        }
+        .lyric-line.active {
+            color: #ffeb3b;
+            font-size: 28px;
+            font-weight: bold;
+            text-shadow: 0 0 20px rgba(255, 235, 59, 0.5);
+        }
+        .room-info {
+            position: absolute;
+            top: 10px;
+            right: 20px;
+            color: #aaa;
+            font-size: 14px;
+            background: #1a1a2e;
+            padding: 8px 15px;
+            border-radius: 20px;
+        }
+        .status {
+            position: absolute;
+            top: 10px;
+            left: 20px;
+            padding: 8px 15px;
+            background: #00aa00;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        .status.disconnected {
+            background: #aa0000;
+        }
+@media (max-width: 768px) {
+	#player-wrapper {
+    width: 100%;
+    margin-top: 380px; 
+}
+    .main-layout {
+        flex-direction: column;
+        height: auto;
+        width: 100%;
+        padding: 10px;
+        gap: 15px;
+    }
+    
+    .main-layout {
+        flex-direction: column;
+        height: auto;
+        width: 100%;
+        padding: 10px;
+        gap: 15px;
+    }
+    
+    .left-panel {
+        width: 100%;
+        order: 2;
+    }
+    
+    .stage {
+        order: 1;
+        width: 100%;
+    }
+    
+    #player-wrapper {
+        width: 100%;
+    }
+    
+    #lyrics-box {
+        width: 100%;
+        height: 200px;
+    }
+    
+    .users-box {
+        max-height: 120px;
+    }
+    
+    .sidebar {
+        max-height: 300px;
+    }
+    
+    .filter-box {
+        display: flex;
+        flex-direction: column;
+    }
+    
+    .filter-btn {
+        width: 100%;
+        margin: 5px 0;
+    }
+    
+    .song-item img {
+        width: 50px;
+        height: 50px;
+    }
+    
+    .song-item span {
+        font-size: 13px;
+    }
+    
+    .room-info, .status {
+        font-size: 11px;
+        padding: 5px 10px;
+    }
+    
+    body {
+        overflow-y: auto;
+        overflow-x: hidden;
+    }
+    
+    input, button {
+        width: 90%;
+        padding: 15px;
+        font-size: 16px;
+    }
+    
+    h1 {
+        font-size: 24px;
+    }
+}
+    </style>
+</head>
+<body>
+<div id="login-screen" class="screen active">
+    <h1 style="margin-bottom: 20px;">🎤 Karaoke Stars</h1>
+    <input id="username" placeholder="Логін">
+    <input id="password" type="password" placeholder="Пароль">
+    <input id="room" placeholder="Кімната">
+    <button onclick="login()">Увійти</button>
+    <button onclick="register()">Реєстрація</button>
+</div>
+
+<div id="app-screen" class="screen">
+    <div class="status" id="status">🔴 Не підключено</div>
+    <div class="room-info" id="room-display"></div>
+    
+    <div class="main-layout">
+        <div class="left-panel">
+            <div class="users-box">
+                <h3>👥 Онлайн у кімнаті</h3>
+                <div id="users-list">
+                    <div style="color:#666; font-size:12px;">Завантаження...</div>
+                </div>
+            </div>
+            
+            <div class="filter-box">
+                <h3>🌍 Мова пісень</h3>
+                <button class="filter-btn active" onclick="filterSongs('all')">Всі</button>
+                <button class="filter-btn" onclick="filterSongs('uk')">🇺🇦 Українська</button>
+                <button class="filter-btn" onclick="filterSongs('en')">🇺🇸 Англійська</button>
+            </div>
+            
+            <div class="sidebar" id="song-list"></div>
+        </div>
+        
+        <div class="stage">
+            <div id="player-wrapper">
+                <div id="player"></div>
+                <div class="video-error" id="video-error">
+                    ⚠️ Відео недоступне для відтворення<br>
+                    <small>Спробуйте іншу пісню</small>
+                </div>
+            </div>
+            
+            <div id="lyrics-box">
+                <div style="color:#666; font-size:18px;">Оберіть пісню зі списку 👈</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const API_URL = "https://karaoke-dk7o.onrender.com";
+let socket = null;
+let currentRoom = null;
+let player = null;
+let currentLyrics = [];
+let lyricsInterval = null;
+let currentFilter = 'all';
+
+const loginScreen = document.getElementById("login-screen");
+const appScreen = document.getElementById("app-screen");
+const usernameInput = document.getElementById("username");
+const passwordInput = document.getElementById("password");
+const roomInput = document.getElementById("room");
+const songList = document.getElementById("song-list");
+const roomDisplay = document.getElementById("room-display");
+const statusDiv = document.getElementById("status");
+const videoError = document.getElementById("video-error");
+
+async function register() {
+    const username = usernameInput.value.trim();
+    const password = passwordInput.value.trim();
+    
+    if (!username || !password) {
+        alert("Заповніть всі поля!");
+        return;
+    }
+    
+    try {
+        const res = await fetch(API_URL + "/api/register", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        alert(data.message);
+    } catch (error) {
+        alert("Помилка: " + error.message);
+    }
+}
+
+async function login() {
+    const username = usernameInput.value.trim();
+    const password = passwordInput.value.trim();
+    currentRoom = roomInput.value.trim();
+    
+    if (!username || !password || !currentRoom) {
+        alert("Заповніть всі поля!");
+        return;
+    }
+    
+    try {
+        const res = await fetch(API_URL + "/api/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        
+        if (!data.token) {
+            alert(data.message);
+            return;
+        }
+        
+        localStorage.setItem("token", data.token);
+        loginScreen.classList.remove("active");
+        appScreen.classList.add("active");
+        roomDisplay.innerText = "Кімната: " + currentRoom;
+        
+        initSocket();
+        renderSongs();
+    } catch (error) {
+        alert("Помилка: " + error.message);
+    }
+}
+
+function initSocket() {
+    console.log("Підключаємося...");
+    
+    socket = io(API_URL, {
+        auth: { token: localStorage.getItem("token") },
+        transports: ['websocket', 'polling']
+    });
+    
+    socket.on("connect", () => {
+        console.log("✅ Підключено!");
+        statusDiv.textContent = "🟢 Підключено";
+        statusDiv.classList.remove("disconnected");
+        socket.emit("joinRoom", currentRoom);
+    });
+    
+    socket.on("disconnect", () => {
+        console.log("❌ Від'єднано");
+        statusDiv.textContent = "🔴 Від'єднано";
+        statusDiv.classList.add("disconnected");
+    });
+    
+    socket.on("playSong", (data) => {
+        console.log("▶️ Пісня #" + data.index);
+        playSong(data.index);
+    });
+    
+    socket.on("roomUsers", (users) => {
+        console.log("👥 Користувачів:", users.length);
+        updateUsersList(users);
+    });
+    
+    socket.on("systemMessage", (msg) => {
+        console.log("📢", msg);
+    });
+}
+
+window.onYouTubeIframeAPIReady = function() {
+    console.log("YouTube API готовий");
+    player = new YT.Player('player', {
+        height: '100%',
+        width: '100%',
+        playerVars: {
+            'autoplay': 0,
+            'controls': 1,
+            'rel': 0,
+            'modestbranding': 1
+        },
+        events: {
+            'onReady': onPlayerReady,
+            'onStateChange': onPlayerStateChange,
+            'onError': onPlayerError
+        }
+    });
+}
+
+function onPlayerReady(event) {
+    console.log("Player готовий");
+    videoError.classList.remove('show');
+}
+
+function onPlayerError(event) {
+    console.error("Помилка відео:", event.data);
+    videoError.classList.add('show');
+    
+    setTimeout(() => {
+        videoError.classList.remove('show');
+    }, 3000);
+}
+
+function playSong(index) {
+    const song = SONG_LIBRARY[index];
+    console.log("🎵", song.title);
+    
+    currentLyrics = song.lyrics;
+    videoError.classList.remove('show');
+    
+    if (player && player.loadVideoById) {
+        try {
+            player.loadVideoById({
+                videoId: song.videoId,
+                startSeconds: 0
+            });
+            renderLyrics();
+        } catch (error) {
+            console.error("Помилка:", error);
+            videoError.classList.add('show');
+        }
+    }
+}
+
+function renderLyrics() {
+    const box = document.getElementById('lyrics-box');
+    box.innerHTML = currentLyrics
+        .map(line => `<div class="lyric-line" data-time="${line.time}">${line.text}</div>`)
+        .join('');
+}
+
+function onPlayerStateChange(event) {
+    if (event.data === YT.PlayerState.PLAYING) {
+        if (lyricsInterval) clearInterval(lyricsInterval);
+        lyricsInterval = setInterval(updateLyrics, 100);
+    } else {
+        if (lyricsInterval) clearInterval(lyricsInterval);
+    }
+}
+
+function updateLyrics() {
+    if (!player || !player.getCurrentTime) return;
+    
+    const time = player.getCurrentTime();
+    const lines = document.querySelectorAll('.lyric-line');
+    
+    lines.forEach((line, i) => {
+        const lineTime = parseFloat(line.dataset.time);
+        const nextTime = currentLyrics[i + 1]?.time || Infinity;
+        
+        if (time >= lineTime && time < nextTime) {
+            line.classList.add('active');
+            line.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+            line.classList.remove('active');
+        }
+    });
+}
+
+function updateUsersList(users) {
+    const usersList = document.getElementById('users-list');
+    if (users.length === 0) {
+        usersList.innerHTML = '<div style="color:#666; font-size:12px;">Немає користувачів</div>';
+        return;
+    }
+    usersList.innerHTML = users
+        .map(user => `
+            <div class="user-item">
+                <div class="user-online"></div>
+                <span>${user.username}</span>
+            </div>
+        `)
+        .join('');
+}
+
+function filterSongs(lang) {
+    currentFilter = lang;
+    document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+    event.target.classList.add('active');
+    renderSongs();
+}
+
+function openLyricsTimer() {
+    // Відкриваємо інструмент в новій вкладці
+    // Замініть це на ваш URL де буде розміщений lyrics-timer.html
+    window.open('/lyrics-timer.html', '_blank');
+}
+
+function renderSongs() {
+    songList.innerHTML = "";
+    
+    const filtered = SONG_LIBRARY.filter(song => 
+        currentFilter === 'all' || song.lang === currentFilter
+    );
+    
+    if (filtered.length === 0) {
+        songList.innerHTML = '<div style="color:#666; padding:20px; text-align:center;">Немає пісень</div>';
+        return;
+    }
+    
+    filtered.forEach(song => {
+        const index = SONG_LIBRARY.indexOf(song);
+        const div = document.createElement("div");
+        div.className = "song-item";
+        div.innerHTML = `
+            <img src="https://img.youtube.com/vi/${song.videoId}/mqdefault.jpg" 
+                 onerror="this.src='https://img.youtube.com/vi/${song.videoId}/0.jpg'"
+                 alt="${song.title}">
+            <span>${song.title}</span>
+        `;
+        
+        div.onclick = () => {
+            if (!socket || !socket.connected) {
+                alert("Немає з'єднання!");
+                return;
+            }
+            socket.emit("playSong", { room: currentRoom, index: index });
+        };
+        
+        songList.appendChild(div);
+    });
+}
+
+const SONG_LIBRARY = [
+    {
+                title: "YAKTAK, Svyatoslav Vakarchuk - На нічному небі",
+                videoId: "TTccdFybPUo",
+		lang: "uk",
+                thumb: "https://img.youtube.com/vi/TTccdFybPUo/0.jpg",
+                lyrics: [
+                    { time: 0, text: "Уночі я тобі так просто під гітару" },
+                    { time: 6, text: "Заспіваю всі свої пісні" },
+                    { time: 9, text: "Розкажи, чому лише про тебе" },
+                    { time: 12, text: "Написані вони" },
+                    { time: 14, text: "Я тобі так просто під гітару" },
+                    { time: 18, text: "Заспіваю аж до темноти" },
+                    { time: 21, text: "Як зізнатися в цьому, не знаю" },
+                    { time: 25, text: "Що я на небі, мила моя, на небі" },
+                    { time: 30, text: "Зоре моя, на небі, відколи тебе знайшов" },
+                    { time: 37, text: "І я на небі, мов на земному небі" },
+                    { time: 43, text: "Мила, коли з тобою, літаю і знов, і знов" },
+                    { time: 50, text: "Там, де для когось тільки лютий за вікном" },
+                    { time: 56, text: "На моїй вулиці давно уже весна" },
+                    { time: 62, text: "І дух захоплює, немов від висоти" },
+                    { time: 68, text: "І так живу, немов літаю я, так, немов літаю я" },
+                    { time: 77, text: "Кожну мить, коли зі мною ти" },
+                    { time: 82, text: "Уночі я тобі так просто під гітару" },
+                    { time: 88, text: "Заспіваю всі свої пісні" },
+                    { time: 91, text: "Розкажи, чому лише про тебе" },
+                    { time: 93, text: "Написані вони" },
+                    { time: 97, text: "Я тобі так просто під гітару" },
+                    { time: 100, text: "Заспіваю аж до темноти" },
+                    { time: 103, text: "Як зізнатися в цьому, не знаю" },
+                    { time: 106, text: "І коли не знаю, що сказати" },
+                    { time: 111, text: "Коли не можу більш дібрати слів" },
+                    { time: 114, text: "Через пісню краще передати" },
+                    { time: 117, text: "Те, що я давно хотів" },
+                    { time: 120, text: "Чи знімуть про нас з тобою фільми" },
+                    { time: 122, text: "Чи вийдуть ненаписані вірші" },
+                    { time: 126, text: "Залишу лиш на пам'ять все у пісні" },
+                    { time: 129, text: "Заспіваю тут тобі" },
+                    { time: 134, text: "Уночі я тобі так просто під гітару" },
+                    { time: 141, text: "Заспіваю всі свої пісні" },
+                    { time: 144, text: "Розкажи, чому лише про тебе" },
+                    { time: 148, text: "Написані вони" },
+                    { time: 150, text: "Я тобі так просто під гітару" },
+                    { time: 154, text: "Заспіваю аж до темноти" },
+                    { time: 157, text: "Як зізнатися в цьому, не знаю" },
+                    { time: 160, text: "І я на небі, мила моя, на небі" },
+                    { time: 167, text: "Зоре моя, на небі, відколи тебе знайшов" },
+                    { time: 172, text: "І я на небі, мов на земному небі" },
+                    { time: 179, text: "Мила, коли з тобою, літаю і знов, і знов" },
+                    { time: 185, text: "І я на небі, мила моя, на небі" },
+                    { time: 191, text: "Зоре моя, на небі, відколи тебе знайшов" },
+                    { time: 197, text: "І я на небі, мов на земному небі" },
+                    { time: 203, text: "Мила, коли з тобою, літаю і знов, і знов" },
+                    { time: 209, text: "Літаю і знов, і знов, літаю і знов, і знов" }
+                ]
+            },
+    {
+        title: "SKOFKA - Крузак",
+        videoId: "ZIOqT5e_JT0",
+        lang: "uk",
+        lyrics: [
+            { time: 0, text: "(Музичний вступ) " },
+                    { time: 23, text: "Пацан не пропаде, він знає в любій срацi вихід є" },
+                    { time: 27, text: "Якщо собака хоче бабу - прогризе любий вольєр" },
+                    { time: 30, text: "Пацику було б де спать по барабану інтер'єр" },
+                    { time: 34, text: "Хостел то чи комната добре wi-fi на шару є!" },
+                    { time: 38, text: "За милю халяву почує, грамотно сяде на хвіст" },
+                    { time: 42, text: "Часом пацанчик, як вовк, часом він, як хитрий лис" },
+                    { time: 46, text: "А знаєш хто то під вікном вночі навалив музики?" },
+                    { time: 50, text: "Пацики, пацики, пацики, пацики, пацики!" },
+                    { time: 54, text: "Тарабанить музика в чорному крузаку" },
+                    { time: 57, text: "Не наламуй кайфа, бо роздам як wi-fi!" },
+                    { time: 62, text: "Пацики на АЗК заїхали на перекур" },
+                    { time: 66, text: "Не наламуй кайфа, бо роздам як wi-fi!" },
+                    { time: 70, text: "Тарабанить музика в чорному крузаку" },
+                    { time: 73, text: "Не наламуй кайфа, бо роздам як wi-fi!" },
+                    { time: 77, text: "Пацики на АЗК заїхали на перекур" },
+                    { time: 81, text: "Не наламуй кайфа, бо роздам як wi-fi!" },
+                    { time: 85, text: "Но пацик говорить по суті! Коротко про головне" },
+                    { time: 89, text: "Жига буксує, бо слизько? Буде йти - пацик пихне" },
+                    { time: 93, text: "Сальтуху замутить красиву, з мостика - щучкой пірне" },
+                    { time: 96, text: "Справжній пацан через силу, но як позичив - верне" },
+                    { time: 100, text: "Бо пацану по чеснаку все ділиться на чувачi" },
+                    { time: 104, text: "Чува-чувачi, чувачi, чува-чувачi" },
+                    { time: 108, text: "А знаєш хто то під вікном вночі навалив музики?" },
+                    { time: 112, text: "Пацики, пацики, пацики, пацики, пацики!" },
+                    { time: 116, text: "Тарабанить музика в чорному крузаку" },
+                    { time: 120, text: "Не наламуй кайфа, бо роздам як wi-fi!" },
+                    { time: 123, text: "Пацики на АЗК заїхали на перекур" },
+                    { time: 127, text: "Не наламуй кайфа, бо роздам як wi-fi!" },
+                    { time: 131, text: "Тарабанить музика в чорному крузаку" },
+                    { time: 135, text: "Не наламуй кайфа, бо роздам як wi-fi!" },
+                    { time: 139, text: "Пацики на АЗК заїхали на перекур" },
+                    { time: 143, text: "Не наламуй кайфа, бо роздам як wi-fi!" },
+                    { time: 147, text: "Туц тиц hands up, двiж горить як бенза!" },
+                    { time: 150, text: "Туц тиц hands up! Туц тиц hands up!" },
+                    { time: 154, text: "Туц тиц hands up, двiж горить як бенза!" },
+                    { time: 158, text: "Туц тиц hands up! Туц тиц hands up!" },
+                    { time: 162, text: "Туц тиц hands up! Туц тиц hands up!" },
+                    { time: 166, text: "Туц тиц hands up! Туц тиц hands up!" },
+        ]
+    },
+    {
+        title: "Шугар - Олєг",
+        videoId: "U5YFv7VxpYg",
+        lang: "uk",
+        lyrics: [
+            { time: 8, text: "А вона як вивіска універмагу" },
+                    { time: 13, text: "Привертає всю увагу" },
+                    { time: 17, text: "А вона немов новенький Гелендваген" },
+                    { time: 22, text: "Має певні переваги" },
+                    { time: 25, text: "Він її побачив і з тих пір так сильно серце б'є" },
+                    { time: 34, text: "Він наважився і запросив її на крем-брюле" },
+                    { time: 39, text: "Вона не хоче крем-брюле" },
+                    { time: 42, text: "В неї є Олєг, в неї є Олєг" },
+                    { time: 48, text: "Вона не йде на дефіле" },
+                    { time: 51, text: "В неї є Олєг, в неї є Олєг" },
+                    { time: 58, text: "Залиши собі цей флєкс" },
+                    { time: 60, text: "Вона не йде в мультиплекс" },
+                    { time: 62, text: "Не вражає твій Ролєкс" },
+                    { time: 64, text: "Бо у неї є Олєкс" },
+                    { time: 67, text: "В неї є Олєг, бо у неї є Олєг (Олєг)" },
+                    { time: 42, text: "Той, кому не скаже ні, а ти не скаженій" },
+                    { time: 46, text: "Залиши собі цей флєкс, в неї є Олєкс" },
+                    { time: 74, text: "Той, кому не скаже ні, а ти не скаженій" },
+                    { time: 79, text: "Залиши собі цей флєкс, в неї є Олєкс" },
+                    { time: 93, text: "А він її всюди захищає" },
+                    { time: 96, text: "Бо він про неї дбає" },
+                    { time: 100, text: "А він до неї не підпускає" },
+                    { time: 104, text: "Бо він її кохає" },
+                    { time: 108, text: "Кожен день увечері у ресторан її веде" },
+                    { time: 117, text: "Їй офіціант рекомендує новий крем-брюле" },
+                    { time: 122, text: "Вона не хоче крем-брюле" },
+                    { time: 125, text: "В неї є Олєг, в неї є Олєг" },
+                    { time: 130, text: "Вона не йде на дефіле" },
+                    { time: 133, text: "В неї є Олєг, в неї є Олєг" },
+                    { time: 140, text: "Залиши собі цей флєкс" },
+                    { time: 142, text: "Вона не йде в мультиплєкс" },
+                    { time: 145, text: "Не вражає твій Ролєкс" },
+                    { time: 146, text: "Бо у неї є Олєкс" },
+                    { time: 149, text: "В неї є Олєг, бо у неї є Олєг (Олєг)" },
+                    { time: 157, text: "Той, кому не скаже ні, а ти не скаженій" },
+                    { time: 162, text: "Залиши собі цей флєкс, в неї є Олєкс" },
+                    { time: 165, text: "Той, кому не скаже ні, а ти не скаженій" },
+                    { time: 169, text: "Залиши собі цей флєкс, в неї є Олєкс" }
+        ]
+    },
+    {
+        title: "Шугар - Тьотя",
+        videoId: "DFGO4OuvVM0",
+        lang: "uk",
+        lyrics: [
+           { time: 0, text: "Вона відпочиває" },
+                    { time: 4, text: "Цей вечір" },
+                    { time: 6, text: "Ці ночі" },
+                    { time: 8, text: "Ця тьотя добре знає" },
+                    { time: 12, text: "Шо хоче" },
+                    { time: 16, text: "Тьотя хоче трошки розслабитись" },
+                    { time: 20, text: "Тьотя хоче крила розправити" },
+                    { time: 25, text: "Вона прийшла сюди повайбити" },
+                    { time: 28, text: "В неї вихідний" },
+                    { time: 30, text: "В неї вихідний" },
+                    { time: 33, text: "Вона відпочиває" },
+                    { time: 37, text: "Цей вечір" },
+                    { time: 39, text: "Ці ночі" },
+                    { time: 41, text: "Ця тьотя добре знає" },
+                    { time: 45, text: "Шо хоче" },
+                    { time: 48, text: "Тьотя хоче дядю" },
+                    { time: 52, text: "Тьотя хоче крепкого солідного дядю (Дядю)" },
+                    { time: 56, text: "Тьотя на заряді" },
+                    { time: 60, text: "Цеї ночі в тьоті все буде в шоколаді" },
+                    { time: 65, text: "А ці підборі окупили" },
+                    { time: 68, text: "Себе в першу годину" },
+                    { time: 69, text: "Вона вкладає в себе, ніби" },
+                    { time: 71, text: "В дорогущу машину" },
+                    { time: 73, text: "Вона хоче мужчину" },
+                    { time: 76, text: "Ця тьотя хоче мужчину" },
+                    { time: 82, text: "Тьотя хоче дядю" },
+                    { time: 99, text: "Коли всі подруги вже дома сплять" },
+                    { time: 105, text: "А її нічь забирає" },
+                    { time: 108, text: "ВІд його дотиків руки тремтять" },
+                    { time: 112, text: "Вона його обирає" },
+                    { time: 116, text: "Вона відпочиває" },
+                    { time: 120, text: "Цей вечір" },
+                    { time: 122, text: "Ці ночі" },
+                    { time: 125, text: "Ця тьотя добре знає" },
+                    { time: 129, text: "Шо хоче" },
+                    { time: 132, text: "Тьотя хоче дядю" },
+                    { time: 134, text: "Тьотя хоче крепкого солідного дядю (Дядю)" },
+                    { time: 139, text: "Тьотя на заряді" },
+                    { time: 144, text: "Цеї ночі в тьоті все буде в шоколаді" },
+                    { time: 148, text: "А ці підборі окупили" },
+                    { time: 150, text: "Себе в першу годину" },
+                    { time: 153, text: "Вона вкладає в себе, ніби" },
+                    { time: 155, text: "В дорогущу машину" },
+                    { time: 158, text: "Вона хоче мужчину" },
+                    { time: 160, text: "Ця тьотя хоче мужчину" },
+                    { time: 164, text: "Тьотя хоче дядю" },
+                    { time: 167, text: "Тьотя" }
+        ]
+    },
+    {
+        title: "BESSMERTNII - ЗА ДУШУ",
+        videoId: "0_eGVKyWGAw",
+        lang: "uk",
+        lyrics: [
+           { time: 28, text: "Не думал когда-то что время придет стихи я на бит наложу." },
+                    { time: 31, text: "И всем недовольным с прищуренным взглядом я дальше пройти предложу." },
+                    { time: 34, text: "Я делаю так, как могу и хочу и тебя никогда не спрошу." },
+                    { time: 38, text: "Сквозь мелодию я проникаю в твой разум и трогаю вас за душу." },
+                    { time: 41, text: "Не пугает волка сучий лай малышка, так чтоже твой стонет чудак?" },
+                    { time: 45, text: "Сидит он и в ленте листает, коментит, что делаем всё мы не так." },
+                    { time: 48, text: "Ты спрятал лицо за картинкой пресной, покажи же себя мудак!" },
+                    { time: 52, text: "Времена технологиразум твой затмили, если хочешь сказать - ништяк." },
+                    { time: 55, text: "Я не прячу лица и готов за свое до последнего вздоха топить." },
+                    { time: 59, text: "Если ты не способенСтояПРЕД человеком в лицо ему все повторить." },
+                    { time: 62, text: "Залепи свое дулогнилое паскуда, как ногами тебя не забить?!" },
+                    { time: 66, text: "Вчера нагрубил сказал что я гнида, прогибом обещал истребить." },
+                    { time: 71, text: "А сегодня лежишь в луже крови и плачешь и очень ты просишь простить." },
+                    { time: 73, text: "Даже в трудное времякогданадособраться, и жопой своей шевелить." },
+                    { time: 77, text: "Собираешь помои по всем интернетам иготов этовсе проглотить." },
+                    { time: 84, text: "Ведь зачем напрягаться, зачем что-то делать проще пальцем кривым настрочить." },
+                    { time: 87, text: "Следи за метлой. Береги покой." },
+                    { time: 89, text: "Гони эти мысли долой." },
+                    { time: 90, text: "Не нужны тебе эти проблемы малыш." },
+                    { time: 92, text: "Какой бы ты не был крутой." },
+                    { time: 94, text: "Следи за метлой. И будь собой." },
+                    { time: 96, text: "Не шути лучше ты за спиной." },
+                    { time: 97, text: "Ведь ты не герой, а я не святой." },
+                    { time: 99, text: "Не рискуй своей судьбой." },
+                    { time: 101, text: "Разговоры пустые, в них нету ведь силывоздух зачем сотрясать?!" },
+                    { time: 104, text: "Если хочешь - делай, если нет - не понятно зачем это нам обсуждать?!" },
+                    { time: 108, text: "Все вроде бы просто но я и не знаю, как надо с тобой поступать." },
+                    { time: 111, text: "Ведь ты не имеешь не силы, не духа, что б в голос тут что-то сказать." },
+                    { time: 115, text: "Тот слабо донатить, а тот не воюет, а этот воюет не так." },
+                    { time: 118, text: "Почему такой чистый, и даже не ранен, на лице страданий голяк." },
+                    { time: 122, text: "Воевал в Запорожье, но это бахмут, купянск тожедлянихдвояк" },
+                    { time: 126, text: "к твоему сожалению я духом не слабый и увы совсем не добряк." },
+                    { time: 130, text: "Пусть и слезытекут когдасноваугроба, в путь последний Ууухоодит нашБрат." },
+                    { time: 133, text: "Если в жизниТывоин, готов к сраженьям" },
+                    { time: 135, text: "Враги всегда промолчат." },
+                    { time: 137, text: "Но как только в дали, интернет откроют, снова громка они закричат." },
+                    { time: 140, text: "Смотри аккуратно, что б тебя не раскрыли а то ждёт тебя штрафбат." },
+                    { time: 143, text: "Следи за метлой. Береги покой." },
+                    { time: 145, text: "Гони эти мысли долой." },
+                    { time: 147, text: "Не нужны тебе эти проблемы глупыш." },
+                    { time: 149, text: "Какой бы ты не был крутой." },
+                    { time: 151, text: "Следи за метлой. И будь собой." },
+                    { time: 152, text: "Не шути лучше ты за спиной." },
+                    { time: 154, text: "Ведь ты не герой, а я не святой." },
+                    { time: 184, text: "Не рискуй своей судьбой." }
+        ]
+    },
+    {
+        title: "Imagine Dragons - Believer",
+        videoId: "7wtfhZwyrcc",
+        lang: "en",
+        lyrics: [
+{time: 7, text: " FIRST THINGS FIRST "},
+{time: 9, text: " I'M GONNA SAY ALL THE WORDS INSIDE MY HEAD "},
+{time: 11, text: " I'M FIRED UP AND TIRED OF THE WAY THAT THINGS HAVE BEEN "},
+{time: 15, text: " OH WOO "},
+{time: 17, text: " THE WAY THAT THINGS HAVE BEEN "},
+{time: 19, text: " OH OOH "},
+{time: 22, text: " SECOND THINGS SECOND "},
+{time: 24, text: " DON'T YOU TELL ME WHAT YOU THINK THAT I COULD BE "},
+{time: 27, text: " I'M THE ONE AT THE SAIL, I'M THE MASTER OF MY SEA "},
+{time: 31, text: " OH OOH "},
+{time: 33, text: " THE MASTER OF MY SEA "},
+{time: 34, text: " OH OOH "},
+{time: 37, text: " I WAS BROKEN FROM A YOUNG AGE "},
+{time: 39, text: " TAKEN MY SULKING TO THE MASSES "},
+{time: 41, text: " WRITING MY POEMS FOR THE FEW "},
+{time: 43, text: " THAT LOOK TO ME, TOOK TO ME, SHOOK TO ME, FEELING ME "},
+{time: 45, text: " SINGING FROM HEARTACHE FROM THE PAIN "},
+{time: 47, text: " TAKING MY MESSAGE FROM THE VEINS "},
+{time: 49, text: " SPEAKING MY LESSON FROM THE BRAIN "},
+{time: 51, text: " SEEING THE BEAUTY THROUGH THE "},
+{time: 54, text: " PAIN "},
+{time: 55, text: " YOU MADE ME A, YOU MADE ME A BELIEVER, BELIEVER "},
+{time: 62, text: " PAIN "},
+{time: 63, text: " YOU BREAK ME DOWN, YOU BUILD ME UP BELIEVER, BELIEVER "},
+{time: 68, text: " PAIN "},
+{time: 70, text: " LET THE BULLETS FLY OH LET THEM RAIN "},
+{time: 74, text: " MY LIFE, MY LOVE, MY DRIVE, IT CAME FROM "},
+{time: 77, text: " PAIN "},
+{time: 78, text: " YOU MADE ME A, YOU MADE ME A BELIEVER, BELIEVER "},
+{time: 84, text: " THIRD THINGS THIRD "},
+{time: 85, text: " SEND A PRAYER TO THE ONES UP ABOVE "},
+{time: 88, text: " ALL THE HATE THAT YOU'VE HEARD HAS TURNED YOUR SPIRIT TO A DOVE "},
+{time: 92, text: " OH OOO "},
+{time: 94, text: " YOUR SPIRIT UP ABOVE "},
+{time: 96, text: " OH OOO "},
+{time: 99, text: " I WAS CHOKING IN THE CROWD "},
+{time: 100, text: " BUILDING MY RAIN UP IN THE CLOUD "},
+{time: 102, text: " FALLING LIKE ASHES TO THE GROUND "},
+{time: 104, text: " HOPING MY FEELINGS, THEY WOULD DROWN "},
+{time: 106, text: " BUT THEY NEVER DID, EVER LIVED, EBBING AND FLOWING "},
+{time: 108, text: " INHIBITED, LIMITED, TILL IT BROKE OPEN "},
+{time: 110, text: " AND RAINED DOWN, YOU RAINED DOWN LIKE "},
+{time: 115, text: " PAIN "},
+{time: 117, text: " YOU MADE ME A, YOU MADE ME A BELIEVER, BELIEVER "},
+{time: 123, text: " PAIN "},
+{time: 125, text: " YOU BREAK ME DOWN YOU BUILD ME UP BELIEVER, BELIEVER "},
+{time: 130, text: " PAIN "},
+{time: 132, text: " LET THE BULLETS FLY, OH LET THEM RAIN "},
+{time: 135, text: " MY LIFE, MY LOVE, MY DRIVE, IT CAME FROM "},
+{time: 138, text: " PAIN "},
+{time: 140, text: " YOU MADE ME A, YOU MADE ME A BELIEVER, BELIEVER "},
+{time: 145, text: " LAST THINGS LAST "},
+{time: 146, text: " BY THE GRACE OF THE FIRE AND THE FLAME "},
+{time: 149, text: " YOU'RE THE FACE OF THE FUTURE "},
+{time: 152, text: " THE BLOOD IN MY VEINS "},
+{time: 153, text: " OH OOH "},
+{time: 155, text: " THE BLOOD IN MY VEINS "},
+{time: 157, text: " OH OOH "},
+{time: 160, text: " BUT THEY NEVER DID, EVER LIVED, EBBING AND FLOWING "},
+{time: 162, text: " INHIBITED, LIMITED, TILL IT BROKE OPEN "},
+{time: 164, text: " AND RAINED DOWN, YOU RAINED DOWN LIKE "},
+{time: 173, text: " I WANT TO STOP "},
+{time: 177, text: " WE CAN'T "},
+{time: 179, text: " PAIN "},
+{time: 180, text: " YOU MADE ME A, YOU MADE ME A BELIEVER, BELIEVER "},
+{time: 187, text: " PAIN "},
+{time: 188, text: " YOU BREAK ME DOWN YOU BUILD ME UP BELIEVER, BELIEVER "},
+{time: 194, text: " PAIN "},
+{time: 195, text: " LET THE BULLETS FLY OH LET THEM RAIN "},
+{time: 199, text: " MY LIFE MY LOVE MY DRIVE IT CAME FROM "},
+{time: 202, text: " PAIN "},
+{time: 203, text: " YOU MADE ME A, YOU MADE ME A BELIEVER, BELIEVER "},
+        ]
+    },
+    {
+        title: "The Weeknd - Blinding Lights",
+        videoId: "4NRXx6U8ABQ",
+        lang: "en",
+        lyrics: [
+{time: 49, text: " I'VE BEEN TRYNA CALL "},
+{time: 52, text: " I'VE BEEN ON MY OWN FOR LONG ENOUGH "},
+{time: 54, text: " MAYBE YOU CAN SHOW ME HOW TO LOVE, MAYBE "},
+{time: 60, text: " I'M GOING THROUGH WITHDRAWALS "},
+{time: 63, text: " YOU DON'T EVEN HAVE TO DO TOO MUCH "},
+{time: 66, text: " YOU CAN TURN ME ON WITH JUST A TOUCH, BABY "},
+{time: 71, text: " I LOOK AROUND AND "},
+{time: 72, text: " SIN CITY'S COLD AND EMPTY (OH) "},
+{time: 75, text: " NO ONE'S AROUND TO JUDGE ME (OH) "},
+{time: 78, text: " I CAN'T SEE CLEARLY WHEN YOU'RE GONE "},
+{time: 82, text: " I SAID, OOH, I'M BLINDED BY THE LIGHTS "},
+{time: 89, text: " NO, I CAN'T SLEEP UNTIL I FEEL YOUR TOUCH "},
+{time: 94, text: " I SAID, OOH, I'M DROWNING IN THE NIGHT "},
+{time: 100, text: " OH, WHEN I'M LIKE THIS, YOU'RE THE ONE I TRUST "},
+{time: 104, text: " HEY, HEY, HEY "},
+{time: 116, text: " I'M RUNNING OUT OF TIME "},
+{time: 119, text: " 'CAUSE I CAN SEE THE SUN LIGHT UP THE SKY "},
+{time: 122, text: " SO I HIT THE ROAD IN OVERDRIVE, BABY, OH "},
+{time: 129, text: " THE CITY'S COLD AND EMPTY (OH) "},
+{time: 131, text: " NO ONE'S AROUND TO JUDGE ME (OH) "},
+{time: 134, text: " I CAN'T SEE CLEARLY WHEN YOU'RE GONE "},
+{time: 139, text: " I SAID, OOH, I'M BLINDED BY THE LIGHTS "},
+{time: 145, text: " NO, I CAN'T SLEEP UNTIL I FEEL YOUR TOUCH "},
+{time: 152, text: " I SAID, OOH, I'M DROWNING IN THE NIGHT "},
+{time: 158, text: " OH, WHEN I'M LIKE THIS, YOU'RE THE ONE I TRUST "},
+{time: 164, text: " I'M JUST CALLING BACK TO LET YOU KNOW (BACK TO LET YOU KNOW) "},
+{time: 167, text: " I COULD NEVER SAY IT ON THE PHONE (SAY IT ON THE PHONE) "},
+{time: 170, text: " WILL NEVER LET YOU GO THIS TIME (OOH) "},
+{time: 175, text: " I SAID, OOH, I'M BLINDED BY THE LIGHTS "},
+{time: 181, text: " NO, I CAN'T SLEEP UNTIL I FEEL YOUR TOUCH "},
+{time: 185, text: " HEY, HEY, HEY "},
+{time: 197, text: " HEY, HEY, HEY "},
+{time: 208, text: " I SAID, OOH, I'M BLINDED BY THE LIGHTS "},
+{time: 214, text: " NO, I CAN'T SLEEP UNTIL I FEEL YOUR TOUCH "}
+        ]
+    },
+    {
+        title: "Lewis Capaldi - Someone You Loved",
+        videoId: "zABLecsR5UE",
+        lang: "en",
+        lyrics: [
+{time: 8, text: " I'M GOING UNDER, AND THIS TIME "},
+{time: 11, text: " I FEAR THERE'S NO ONE TO SAVE ME "},
+{time: 17, text: " THIS ALL-OR-NOTHING REALLY GOT A WAY "},
+{time: 20, text: " OF DRIVING ME CRAZY "},
+{time: 24, text: " I NEED SOMEBODY TO HEAL "},
+{time: 27, text: " SOMEBODY TO KNOW "},
+{time: 29, text: " SOMEBODY TO HAVE "},
+{time: 31, text: " SOMEBODY TO HOLD "},
+{time: 33, text: " IT'S EASY TO SAY "},
+{time: 35, text: " BUT IT'S NEVER THE SAME "},
+{time: 37, text: " I GUESS I KINDA LIKED THE WAY YOU NUMBED ALL THE PAIN "},
+{time: 41, text: " NOW THE DAY BLEEDS "},
+{time: 44, text: " INTO NIGHTFALL "},
+{time: 45, text: " AND YOU'RE NOT HERE "},
+{time: 48, text: " TO GET ME THROUGH IT ALL "},
+{time: 50, text: " I LET MY GUARD DOWN "},
+{time: 52, text: " AND THEN YOU PULLED THE RUG "},
+{time: 54, text: " I WAS GETTING KINDA USED TO "},
+{time: 57, text: " BEING SOMEONE YOU LOVED "},
+{time: 61, text: " I'M GOING UNDER, AND THIS TIME "},
+{time: 63, text: " I FEAR THERE'S NO ONE TO TURN TO "},
+{time: 69, text: " THIS ALL-OR-NOTHING WAY OF LOVING GOT ME "},
+{time: 72, text: " SLEEPING WITHOUT YOU "},
+{time: 76, text: " NOW I NEED SOMEBODY TO KNOW "},
+{time: 79, text: " SOMEBODY TO HEAL "},
+{time: 81, text: " SOMEBODY TO HAVE "},
+{time: 83, text: " JUST TO KNOW HOW IT FEELS "},
+{time: 85, text: " IT'S EASY TO SAY "},
+{time: 88, text: " BUT IT'S NEVER THE SAME "},
+{time: 90, text: " I GUESS I KINDA LIKED THE WAY YOU HELPED ME ESCAPE "},
+{time: 94, text: " NOW THE DAY BLEEDS "},
+{time: 96, text: " INTO NIGHTFALL "},
+{time: 98, text: " AND YOU'RE NOT HERE "},
+{time: 100, text: " TO GET ME THROUGH IT ALL "},
+{time: 102, text: " I LET MY GUARD DOWN "},
+{time: 104, text: " AND THEN YOU PULLED THE RUG "},
+{time: 107, text: " I WAS GETTING KINDA USED TO "},
+{time: 109, text: " BEING SOMEONE YOU LOVED "},
+{time: 113, text: " AND I TEND TO CLOSE MY EYES "},
+{time: 117, text: " WHEN IT HURTS SOMETIMES "},
+{time: 119, text: " I FALL INTO YOUR ARMS "},
+{time: 123, text: " I'LL BE SAFE IN YOUR SOUND "},
+{time: 125, text: " 'TIL I COME BACK AROUND "},
+{time: 129, text: " FOR NOW, THE DAY BLEEDS "},
+{time: 131, text: " INTO NIGHTFALL "},
+{time: 133, text: " AND YOU'RE NOT HERE "},
+{time: 135, text: " TO GET ME THROUGH IT ALL "},
+{time: 137, text: " I LET MY GUARD DOWN "},
+{time: 139, text: " AND THEN YOU PULLED THE RUG "},
+{time: 142, text: " I WAS GETTING KINDA USED TO "},
+{time: 144, text: " BEING SOMEONE YOU LOVED "},
+{time: 146, text: " BUT NOW THE DAY BLEEDS "},
+{time: 148, text: " INTO NIGHTFALL "},
+{time: 150, text: " AND YOU'RE NOT HERE "},
+{time: 153, text: " TO GET ME THROUGH IT ALL "},
+{time: 155, text: " I LET MY GUARD DOWN "},
+{time: 157, text: " AND THEN YOU PULLED THE RUG "},
+{time: 159, text: " I WAS GETTING KINDA USED TO "},
+{time: 161, text: " BEING SOMEONE YOU LOVED "},
+{time: 164, text: " I LET MY GUARD DOWN "},
+{time: 166, text: " AND THEN YOU PULLED THE RUG "},
+{time: 168, text: " I WAS GETTING KINDA USED TO "},
+{time: 170, text: " BEING SOMEONE YOU LOVED "}
+        ]
+    },
+    {
+        title: "Ed Sheeran - Perfect",
+        videoId: "2Vv-BfVoq4g",
+        lang: "en",
+        lyrics: [
+            {time: 0, text: "[TRAIN RATTLES IN DISTANCE]"},
+{time: 13, text: ""},
+{time: 20, text: " I found a love "},
+{time: 23, text: " For me "},
+{time: 27, text: " Darling, just dive right in "},
+{time: 31, text: " And follow my lead "},
+{time: 35, text: " Well, I found a girl "},
+{time: 39, text: " Beautiful and sweet "},
+{time: 42, text: " Oh, I never knew you were that someone waiting for me "},
+{time: 49, text: " Cos we were just kids when we fell in love "},
+{time: 54, text: " Not knowing what it was "},
+{time: 58, text: " I will not give you up this time "},
+{time: 65, text: " Darling, just kiss me slow "},
+{time: 69, text: " Your heart is all I own "},
+{time: 73, text: " And in your eyes, you're holding mine "},
+{time: 79, text: " Baby, I'm... "},
+{time: 83, text: " Dancing in the dark "},
+{time: 87, text: " With you between my arms "},
+{time: 91, text: " Barefoot on the grass "},
+{time: 95, text: " Listening to our favourite song "},
+{time: 98, text: " When you said you looked a mess "},
+{time: 101, text: " I whispered underneath my breath "},
+{time: 105, text: " But you heard it "},
+{time: 108, text: " Darling, you look perfect tonight "},
+{time: 118, text: " Well, I found a woman "},
+{time: 122, text: " Stronger than anyone I know "},
+{time: 126, text: " She shares my dreams "},
+{time: 127, text: " I hope that someday I'll share her home, oh "},
+{time: 133, text: " I found a lover "},
+{time: 138, text: " To carry more than just my secrets "},
+{time: 141, text: " To carry love, to carry children of our own "},
+{time: 148, text: " We are still kids, but we're so in love "},
+{time: 152, text: " Fighting against all odds "},
+{time: 156, text: " I know we'll be alright this time "},
+{time: 164, text: " Darling, just hold my hand "},
+{time: 167, text: " Be my girl, I'll be your man "},
+{time: 171, text: " I see my future in your eyes "},
+{time: 178, text: " Baby, I'm... "},
+{time: 182, text: " Dancing in the dark "},
+{time: 185, text: " With you between my arms "},
+{time: 189, text: " Barefoot on the grass "},
+{time: 193, text: " Listening to our favourite song "},
+{time: 196, text: " When I saw you in that dress, looking so beautiful "},
+{time: 202, text: " I don't deserve this "},
+{time: 206, text: " Darling, you look perfect tonight "},
+{time: 216, text: " (Darling, oh) "},
+{time: 223, text: " Baby, I'm... "},
+{time: 227, text: " Dancing in the dark "},
+{time: 231, text: " With you between my arms "},
+{time: 235, text: " Barefoot on the grass "},
+{time: 239, text: " Listening to our favourite song "},
+{time: 242, text: " I have faith in what I see "},
+{time: 245, text: " Now I know I have met an angel in person "},
+{time: 252, text: " And she looks perfect "},
+{time: 255, text: " I don't deserve this "},
+{time: 260, text: " You look perfect tonight "}
+        ]
+    }
+];
+
+console.log("🎤 Готово!");
+</script>
+
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
